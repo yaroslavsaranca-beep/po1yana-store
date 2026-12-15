@@ -743,7 +743,7 @@ function open(id){const i=ITEMS.find(x=>x.id===id);if(!i)return;const sold=i.sta
   <div class="brand">${esc(title(i).type)}</div><h2>${esc(title(i).name)}</h2>
   <dl><dt>Размер</dt><dd>${esc(i.size||"—")}</dd><dt>Состояние</dt><dd>${esc(i.cond||"—")}</dd>${LABEL[i.status]?`<dt>Статус</dt><dd>${LABEL[i.status]}</dd>`:""}<dt>Категория</dt><dd>${esc(i.cat)}</dd><dt>Цена</dt><dd>${priceHtml(i,true)}</dd></dl>
   ${sold?`<a class="buy" aria-disabled="true">Продано</a><div class="btn2 one"><a class="buy ghost" data-go="share">Поделиться</a></div>`
-   :`<a class="buy" data-buy="${i.id}">${toOrder?"Заказать":"Купить"}</a>${toOrder?"":`<a class="buy ghost" data-cart="${i.id}">${CART.includes(i.id)?"В корзине ✓":"Добавить в корзину"}</a><span class="disc">От ${DISC.min} вещей в заказе скидка ${DISC.pct}%</span>`}
+   :`<a class="buy" data-buy="${i.id}">${toOrder?"Заказать":"Купить"}</a>${toOrder?"":`<a class="buy ghost" data-cart="${i.id}">${CART.includes(i.id)?"В корзине ✓":"Добавить в корзину"}</a><span class="disc">От ${DISC.min} вещей скидка ${DISC.pct}% · берёте больше? напишите продавцу</span>`}
   <div class="btn2"><a class="buy ghost" data-go="item">Написать продавцу</a><a class="buy ghost" data-go="hold">Забронировать</a></div>
   <div class="btn2 one"><a class="buy ghost" data-go="share">Поделиться</a></div>
   <details class="how"><summary>Как работает бронь?</summary><p>Вы вносите предоплату ${fmt(RESERVE)}, и товар закрепляется за вами. Срок внесения остатка согласовываем индивидуально, отправка после полной оплаты.</p></details>`}
@@ -1272,13 +1272,15 @@ function drawCart(){
   ${l.length<DISC.min?`<p class="note">Добавьте ещё ${DISC.min-l.length===1?"одну вещь":DISC.min-l.length+" вещи"}, и на весь заказ будет скидка ${DISC.pct}%</p>`:""}
   <div class="csum"><span>Сумма</span><span>${fmt(c.sub)}</span>${c.disc?`<span>Скидка ${DISC.pct}%</span><span>−${fmt(c.disc)}</span>`:""}<span class="tot">Итого</span><span class="tot">${fmt(c.total)}</span></div>
   <p class="note">Все вещи придут одной посылкой Новой Почты.</p>
+  ${l.length>=3?`<p class="note">Берёте ${l.length} ${cartWord(l.length)}? Напишите продавцу, договоримся о скидке больше ${DISC.pct}%.</p><button class="buy ghost" id="c-cdeal" type="button">Написать продавцу о скидке</button>`:""}
   <button class="buy" id="c-cgo" style="margin-top:14px">Оформить заказ</button>
   <button class="buy ghost" id="c-cclr" type="button">Очистить корзину</button>`
   :`<p class="note">Корзина пуста. Откройте вещь и нажмите «Добавить в корзину». От ${DISC.min} вещей в заказе скидка ${DISC.pct}%.</p>`);
  csheet.querySelector(".close").onclick=ckClose;
  if(!l.length)return;
  $("c-cclr").onclick=()=>{CART=[];cartSave();cartSync();ckClose()};
- $("c-cgo").onclick=buyCart}
+ $("c-cgo").onclick=buyCart;
+ if($("c-cdeal"))$("c-cdeal").onclick=()=>go(`https://t.me/${SELLER}?text=${encodeURIComponent(`Здравствуйте! Хочу взять ${l.length} ${cartWord(l.length)}, можно скидку больше?\n`+l.map(i=>`• ${i.brand} ${i.model}, размер ${i.size}, ${fmt(i.price)}`).join("\n"))}`)}
 csheet.addEventListener("click",e=>{
  const rm=e.target.closest("[data-crm]");if(rm){CART=CART.filter(x=>x!==+rm.dataset.crm);cartSave();cartSync();drawCart();return}
  const op=e.target.closest("[data-copen]");if(op){ckClose();open(+op.dataset.copen)}});
