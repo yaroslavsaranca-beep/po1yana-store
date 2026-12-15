@@ -465,6 +465,19 @@ body{max-width:620px;margin:0 auto}
 
 /* ПК с мышкой: категории переносятся на вторую строку вместо прокрутки */
 @media (hover:hover) and (pointer:fine){.row .chips{flex-wrap:wrap;overflow:visible}}
+.cartfab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:8px;padding:11px 18px;border:1px solid #ffffff66;border-radius:99px;background:linear-gradient(180deg,#6b82ff,#2a45ff 55%,#1a2fc4);color:#fff;font:600 15px var(--body);box-shadow:inset 0 1px 0 #ffffff77,0 8px 24px #0009;cursor:pointer;white-space:nowrap}
+.cartfab[hidden]{display:none}
+.cline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #ffffff1f}
+.cline:first-of-type{border-top:0}
+.cline span{display:grid;gap:2px;cursor:pointer}.cline small{color:#f6f5f1a6}
+.cline button{flex:none;background:none;border:1px solid #ff547066;border-radius:10px;padding:6px 10px;color:#ff8a9b;font:500 13px var(--body);cursor:pointer}
+.csum{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff33}
+.csum .tot{font:800 19px/1.2 var(--head)}
+.disc{display:inline-block;margin-top:10px;padding:5px 11px;border-radius:99px;background:#2a45ff33;border:1px solid #6b82ff88;font:600 12px var(--body);color:#fff}
+.ostat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 4px}
+.ostat div{display:grid;gap:2px;background:#ffffff14;border:1px solid #ffffff2a;border-radius:12px;padding:10px}
+.ostat b{font:800 16px/1.2 var(--head)}.ostat small{color:#f6f5f1a6;font-size:12px}
+.rqst.s-claimed{background:#2a45ff}.rqst.s-confirmed{background:#1f9d55}.rqst.s-expired{background:#5a5a62}
 </style>
 </head>
 <body>
@@ -556,6 +569,8 @@ body{max-width:620px;margin:0 auto}
   <button class="buy" id="addItem">Добавить товар</button>
   <details class="panel acc" id="areqp" open style="margin-top:16px"><summary id="areqh">Заявки «Под заказ»</summary>
     <div class="szrow rqf" id="rqf"></div><div id="areq"><p class="note">Загружаю…</p></div></details>
+  <details class="panel acc" id="aordp" open style="margin-top:16px"><summary id="aordh">Заказы и продажи</summary>
+    <div id="astat"></div><div class="szrow rqf" id="aof"></div><div id="aord"><p class="note">Загружаю…</p></div></details>
   <div class="bar" style="margin-top:16px"><span id="acount"></span></div>
   <div class="bar"><span>Статистика: уникальные покупатели</span>
     <select id="asort" aria-label="Сортировка товаров в админке"><option value="new">Сначала новые</option><option value="views">По просмотрам</option><option value="favs">По избранному</option></select></div>
@@ -572,6 +587,7 @@ body{max-width:620px;margin:0 auto}
 <dialog id="fsheet"></dialog>
 <dialog id="asheet"></dialog>
 <dialog id="csheet" aria-label="Оформление заказа"></dialog>
+<button class="cartfab" id="cartfab" type="button" hidden></button>
 <dialog id="viewer" aria-label="Просмотр фото"></dialog>
 
 <script>
@@ -600,7 +616,7 @@ const isNew=i=>Date.now()-new Date(i.created_at).getTime()<7*864e5;
 async function load(){
  try{const r=await fetch(SB_URL+"/rest/v1/items?select=*&order=created_at.desc",{headers:{apikey:SB_KEY}});
   if(!r.ok)throw 0;ITEMS=await r.json();loadErr=false}catch(e){loadErr=true}
- loaded=true;updFavN();render();if(!$("v-favs").hidden)renderFavs();if(!$("v-admin").hidden)renderAdmin()}
+ loaded=true;updFavN();render();cartSync();if(!$("v-favs").hidden)renderFavs();if(!$("v-admin").hidden)renderAdmin()}
 // цифра на вкладке «Избранное» (удалённые из базы товары не считаем)
 function updFavN(){const n=loaded?ITEMS.filter(i=>favs.has(i.id)).length:favs.size,b=$("favn");b.hidden=!n;b.textContent=n>99?"99+":n}
 const LABEL={transit:"В пути",order:"Под заказ",sold:"Продано"};
@@ -632,7 +648,7 @@ function tab(name){
  const nv=name;
  [...$("nav").querySelectorAll("button")].forEach(b=>b.dataset.tab===nv?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
  moveInd();try{tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged()}catch(e){}
- if(name==="favs")renderFavs();if(name==="admin"){renderAdmin();loadRequests()}if(name==="reviews")openReviews();if(name==="order")loadMine();if(name==="more")infoCount();
+ if(name==="favs")renderFavs();if(name==="admin"){renderAdmin();loadRequests();loadOrders()}if(name==="reviews")openReviews();if(name==="order")loadMine();if(name==="more")infoCount();
  if(tg&&tg.BackButton){if(name==="more"||name==="admin")tg.BackButton.show();else tg.BackButton.hide()}
  window.scrollTo(0,0)}
 if(tg&&tg.BackButton)tg.BackButton.onClick(()=>tab(curTab==="admin"?"more":"catalog"));
@@ -727,7 +743,7 @@ function open(id){const i=ITEMS.find(x=>x.id===id);if(!i)return;const sold=i.sta
   <div class="brand">${esc(title(i).type)}</div><h2>${esc(title(i).name)}</h2>
   <dl><dt>Размер</dt><dd>${esc(i.size||"—")}</dd><dt>Состояние</dt><dd>${esc(i.cond||"—")}</dd>${LABEL[i.status]?`<dt>Статус</dt><dd>${LABEL[i.status]}</dd>`:""}<dt>Категория</dt><dd>${esc(i.cat)}</dd><dt>Цена</dt><dd>${priceHtml(i,true)}</dd></dl>
   ${sold?`<a class="buy" aria-disabled="true">Продано</a><div class="btn2 one"><a class="buy ghost" data-go="share">Поделиться</a></div>`
-   :`<a class="buy" data-buy="${i.id}">${toOrder?"Заказать":"Купить"}</a>
+   :`<a class="buy" data-buy="${i.id}">${toOrder?"Заказать":"Купить"}</a>${toOrder?"":`<a class="buy ghost" data-cart="${i.id}">${CART.includes(i.id)?"В корзине ✓":"Добавить в корзину"}</a><span class="disc">От ${DISC.min} вещей в заказе скидка ${DISC.pct}%</span>`}
   <div class="btn2"><a class="buy ghost" data-go="item">Написать продавцу</a><a class="buy ghost" data-go="hold">Забронировать</a></div>
   <div class="btn2 one"><a class="buy ghost" data-go="share">Поделиться</a></div>
   <details class="how"><summary>Как работает бронь?</summary><p>Вы вносите предоплату ${fmt(RESERVE)}, и товар закрепляется за вами. Срок внесения остатка согласовываем индивидуально, отправка после полной оплаты.</p></details>`}
@@ -1142,7 +1158,7 @@ async function buyItem(id){
  if(!info.enabled){go(LINKS.item);return}
  if(info.error){alertMsg(info.error);return}
  const s=ckLoad();
- CK={i,info,mode:"full",n:s.n||"",p:s.p||"",city:s.city||null,wh:s.city&&s.wh?s.wh:null,step:1,id:0};
+ CK={i,ids:[id],info,mode:"full",n:s.n||"",p:s.p||"",city:s.city||null,wh:s.city&&s.wh?s.wh:null,step:1,id:0};
  sheet.close();drawCk();if(!csheet.open)csheet.showModal();csheet.scrollTop=0}
 
 // +380 XX XXX XX XX из любого ввода: «0501234567», «380501234567», «+38 050…»
@@ -1155,7 +1171,7 @@ const ckPay=()=>CK.mode==="prepay"?CK.info.prepay:CK.info.price;
 function ckClose(){csheet.close()}
 
 function drawCk(){
- const {i,info}=CK,t=title(i),head=`<button class="close" aria-label="Закрыть">×</button>`;
+ const {i,info}=CK,t=i?title(i):null,head=`<button class="close" aria-label="Закрыть">×</button>`;
  if(CK.step===3){
   csheet.innerHTML=head+`<div class="cdone"><div class="ok">✅</div><h2>Заказ №${CK.id} принят</h2><p class="note">Продавец проверит оплату и подтвердит. Номер ТТН Новой Почты придёт вам в чат с ботом.</p></div><button class="buy" id="c-fin">Готово</button>`;
   csheet.querySelector(".close").onclick=ckClose;$("c-fin").onclick=ckClose;return}
@@ -1177,7 +1193,7 @@ function drawCk(){
  // шаг 1: получатель, доставка, способ оплаты
  const prepayOk=info.can_prepay;
  csheet.innerHTML=head+`<h2>Оформление заказа</h2>
-  <p class="note">${esc(t.type)} ${esc(t.name)} · ${esc(i.size||"")} · ${fmt(info.price)}</p>
+  ${(info.items||[]).length>1?`<p class="note">${info.items.map(x=>esc(x.title)).join("<br>")}</p><p class="note">Скидка ${info.discount_pct}%: −${fmt(info.discount)} · <b>итого ${fmt(info.price)}</b></p>`:`<p class="note">${esc(t?t.type:"")} ${esc(t?t.name:(info.items&&info.items[0]?info.items[0].title:""))} · ${esc(i?i.size||"":"")} · ${fmt(info.price)}</p>`}
   <div class="fld"><label for="c-n">Получатель <small>· фамилия, имя, отчество</small></label><input id="c-n" maxlength="80" autocomplete="name" placeholder="Шевченко Тарас Григорович" value="${esc(CK.n)}"></div>
   <div class="fld"><label for="c-p">Телефон получателя</label><input id="c-p" type="tel" inputmode="tel" maxlength="17" autocomplete="tel" placeholder="+380 XX XXX XX XX" value="${esc(fmtPhone(CK.p))}"></div>
   <div class="fld"><label for="c-c">Город</label><input id="c-c" maxlength="60" autocomplete="off" placeholder="Начните вводить название" value="${esc(CK.city?CK.city.name:"")}"><div class="csug" id="c-cs" hidden></div></div>
@@ -1221,14 +1237,101 @@ async function ckSubmit(){
  const b=$("c-paid"),n=$("c-note2");if(b.disabled)return;
  b.disabled=true;b.textContent="Отправляю…";n.hidden=true;
  try{const fd=new FormData();
-  fd.append("action","checkout");fd.append("item_id",CK.i.id);fd.append("pay_mode",CK.mode);
+  fd.append("action","checkout");fd.append("item_id",CK.ids[0]);fd.append("item_ids",CK.ids.join(","));fd.append("pay_mode",CK.mode);
   fd.append("full_name",CK.n);fd.append("phone",CK.p);
   fd.append("city_ref",CK.city.ref);fd.append("city_name",CK.city.name);fd.append("wh_ref",CK.wh.ref);fd.append("wh_name",CK.wh.name);
   const f=$("c-file").files[0];if(f&&/^image\//.test(f.type))fd.append("receipt",await shrink(f),"receipt.jpg");
   const d=await api(fd,true);
   try{tg.HapticFeedback.notificationOccurred("success")}catch(x){}
-  CK.id=d.id;CK.step=3;drawCk()}
+  CART=CART.filter(x=>!CK.ids.includes(x));cartSave();cartSync();CK.id=d.id;CK.step=3;drawCk()}
  catch(x){n.hidden=false;n.textContent=x.message||"Не удалось отправить, попробуйте ещё раз";n.style.color="#ff8a9b";b.disabled=false;b.textContent="Я оплатил"}}
+
+// ===== корзина: несколько вещей в одном заказе, от 2 вещей скидка =====
+const DISC={pct:15,min:2},CART_MAX=5;
+let CART=(()=>{try{return (JSON.parse(localStorage.getItem("cart")||"[]")||[]).filter(Number.isInteger)}catch(e){return []}})();
+const cartSave=()=>{try{localStorage.setItem("cart",JSON.stringify(CART))}catch(e){}};
+const cartOk=i=>i&&i.status!=="sold"&&i.status!=="order";
+const cartList=()=>CART.map(id=>ITEMS.find(x=>x.id===id)).filter(cartOk);
+const cartCalc=l=>{const sub=l.reduce((s,i)=>s+(i.price||0),0),disc=l.length>=DISC.min?Math.round(sub*DISC.pct/100/10)*10:0;return {sub,disc,total:sub-disc}};
+const cartWord=n=>n===1?"вещь":n<5?"вещи":"вещей";
+function cartSync(){
+ if(loaded){const ok=cartList().map(i=>i.id);if(ok.length!==CART.length){CART=ok;cartSave()}}
+ const b=$("cartfab"),n=CART.length;b.hidden=!n;
+ b.textContent=n?`🛒 Корзина · ${n} ${cartWord(n)}`+(n>=DISC.min?` · −${DISC.pct}%`:""):""}
+document.body.addEventListener("click",e=>{const b=e.target.closest("[data-cart]");if(!b)return;e.preventDefault();
+ const id=+b.dataset.cart;
+ if(CART.includes(id))CART=CART.filter(x=>x!==id);
+ else{if(CART.length>=CART_MAX){alertMsg(`В одном заказе до ${CART_MAX} вещей`);return}CART.push(id)}
+ cartSave();cartSync();b.textContent=CART.includes(id)?"В корзине ✓":"Добавить в корзину";
+ try{tg.HapticFeedback.impactOccurred("light")}catch(x){}});
+$("cartfab").onclick=()=>{sheet.close();drawCart();if(!csheet.open)csheet.showModal();csheet.scrollTop=0};
+function drawCart(){
+ const l=cartList(),c=cartCalc(l);CK=null;
+ csheet.innerHTML=`<button class="close" aria-label="Закрыть">×</button><h2>Корзина</h2>`+(l.length?
+  `<div style="margin-top:10px">${l.map(i=>`<div class="cline"><span data-copen="${i.id}"><b>${esc(title(i).type)} ${esc(title(i).name)}</b><small>${esc(i.size||"")} · ${fmt(i.price)}</small></span><button type="button" data-crm="${i.id}">Убрать</button></div>`).join("")}</div>
+  ${l.length<DISC.min?`<p class="note">Добавьте ещё ${DISC.min-l.length===1?"одну вещь":DISC.min-l.length+" вещи"}, и на весь заказ будет скидка ${DISC.pct}%</p>`:""}
+  <div class="csum"><span>Сумма</span><span>${fmt(c.sub)}</span>${c.disc?`<span>Скидка ${DISC.pct}%</span><span>−${fmt(c.disc)}</span>`:""}<span class="tot">Итого</span><span class="tot">${fmt(c.total)}</span></div>
+  <p class="note">Все вещи придут одной посылкой Новой Почты.</p>
+  <button class="buy" id="c-cgo" style="margin-top:14px">Оформить заказ</button>
+  <button class="buy ghost" id="c-cclr" type="button">Очистить корзину</button>`
+  :`<p class="note">Корзина пуста. Откройте вещь и нажмите «Добавить в корзину». От ${DISC.min} вещей в заказе скидка ${DISC.pct}%.</p>`);
+ csheet.querySelector(".close").onclick=ckClose;
+ if(!l.length)return;
+ $("c-cclr").onclick=()=>{CART=[];cartSave();cartSync();ckClose()};
+ $("c-cgo").onclick=buyCart}
+csheet.addEventListener("click",e=>{
+ const rm=e.target.closest("[data-crm]");if(rm){CART=CART.filter(x=>x!==+rm.dataset.crm);cartSave();cartSync();drawCart();return}
+ const op=e.target.closest("[data-copen]");if(op){ckClose();open(+op.dataset.copen)}});
+async function buyCart(){
+ const l=cartList();if(!l.length)return;
+ const ids=l.map(i=>i.id);
+ if(l.length===1){buyItem(ids[0]);return}
+ const c=cartCalc(l);
+ const msg=`Здравствуйте! Хочу купить ${l.length} ${cartWord(l.length)} (скидка ${DISC.pct}%, итого ${fmt(c.total)}):\n`+l.map(i=>`• ${i.brand} ${i.model}, размер ${i.size}, ${fmt(i.price)}`).join("\n");
+ LINKS.cart=`https://t.me/${SELLER}?text=${encodeURIComponent(msg)}`;
+ if(!tg||!tg.initData){go(LINKS.cart);return}
+ const b=$("c-cgo");if(b){b.disabled=true;b.textContent="Проверяю…"}
+ let info;try{info=await api({action:"checkout_info",item_ids:ids})}catch(e){go(LINKS.cart);return}
+ if(!info.enabled){go(LINKS.cart);return}
+ if(info.error){alertMsg(info.error);drawCart();return}
+ const s=ckLoad();
+ CK={i:null,ids,info,mode:"full",n:s.n||"",p:s.p||"",city:s.city||null,wh:s.city&&s.wh?s.wh:null,step:1,id:0};
+ drawCk();csheet.scrollTop=0}
+
+// ===== заказы и статистика продаж в админке =====
+let ORD=null,oFilter="active",oShown=5;
+const ORD_RU={claimed:"Ждёт подтверждения",confirmed:"Оплачен",rejected:"Отклонён",expired:"Отменён"};
+const NP_RU={shipped:"В пути",arrived:"В отделении",storage:"Кончается хранение",received:"Получен",refused:"Отказ",returning:"Возврат"};
+const O_FILTERS=[["active","Активные",o=>o.status==="claimed"||(o.status==="confirmed"&&!["received","refused","returning"].includes(o.np_group))],
+ ["done","Получены",o=>o.np_group==="received"],["closed","Отменены",o=>o.status==="rejected"||o.status==="expired"||o.np_group==="refused"||o.np_group==="returning"],["all","Все",()=>true]];
+async function loadOrders(){if(!isAdmin)return;
+ try{ORD=await api({action:"orders"});drawOrders()}catch(e){$("aord").innerHTML=`<p class="note">${esc(e.message)}</p>`}}
+function drawOrders(){if(!ORD)return;const s=ORD.stats,all=ORD.orders||[];
+ const dt=d=>new Date(d).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+ $("aordh").innerHTML="Заказы и продажи"+(s.pending?` <span class="rqnew">ждут: ${s.pending}</span>`:"");
+ const box=(t,p)=>`<div><small>${t}</small><b>${fmt(p.revenue)}</b><small>${p.orders} ${p.orders===1?"заказ":p.orders>1&&p.orders<5?"заказа":"заказов"}</small></div>`;
+ $("astat").innerHTML=`<div class="ostat">${box("7 дней",s.week)}${box("30 дней",s.month)}${box("Всего",s.all)}</div>
+  <p class="note">Средний чек: ${fmt(s.avg_check)}${s.avg_days!=null?` · вещь продаётся в среднем за ${s.avg_days} дн.`:""}<br>Сейчас в наличии: ${s.inventory.stock||0} · в пути: ${s.inventory.transit||0} · продано всего: ${s.inventory.sold||0}</p>
+  ${s.top_brands.length?`<p class="note">Чаще всего покупают: ${s.top_brands.map(b=>`${esc(b.brand)} (${b.n})`).join(", ")}</p>`:""}
+  <p class="note" style="opacity:.7">Выручка и заказы считаются по покупкам через приложение.</p>`;
+ $("aof").innerHTML=O_FILTERS.map(([k,t,f])=>`<button class="chip sm" data-of="${k}" aria-pressed="${oFilter===k}">${t} <small>${all.filter(f).length}</small></button>`).join("");
+ const l=all.filter(O_FILTERS.find(x=>x[0]===oFilter)[2]),vis=l.slice(0,oShown);
+ $("aord").innerHTML=(vis.length?vis.map(o=>`<div class="rq"><span class="rqst s-${o.status}">${ORD_RU[o.status]||o.status}${o.status==="confirmed"&&o.np_group?" · "+(NP_RU[o.np_group]||""):""}</span>
+  <b>№${o.id} · ${esc(o.item_title)}</b>
+  <small>${fmt(o.price)}${o.discount?` (скидка −${fmt(o.discount)})`:""} · ${o.pay_mode==="prepay"?`предоплата ${fmt(o.prepaid)}, наложка ${fmt(o.cod)}`:"полная оплата"}</small>
+  <small>${esc(o.full_name||"")} · +${esc(o.phone||"")}<br>${esc(o.city_name||"")}, ${esc(o.wh_name||"")}</small>
+  ${o.ttn?`<small>ТТН ${esc(o.ttn)}${o.np_text?" · "+esc(o.np_text):""}</small>`:""}
+  ${o.status==="claimed"?`<small>Подтвердите или отклоните кнопками в чате с ботом</small>`:""}
+  <small>${o.username?"@"+esc(o.username):esc(o.name||"Покупатель")} · ${dt(o.created_at)}</small>
+  ${o.username||o.ttn?`<div class="rqa">${o.username?`<a href="#" data-odm="${esc(o.username)}">Написать</a>`:""}${o.ttn?`<a href="#" data-ottn="${esc(o.ttn)}">Отследить</a>`:""}</div>`:""}</div>`).join("")
+  :`<p class="note">${all.length?"В этом разделе заказов нет.":"Заказов пока нет. Когда покупатель оформит покупку в приложении, она появится здесь."}</p>`)
+  +(l.length>oShown?`<button class="buy ghost rqmore" data-omore>Показать ещё (${Math.min(10,l.length-oShown)} из ${l.length-oShown})</button>`:"")}
+$("aof").addEventListener("click",e=>{const b=e.target.closest("[data-of]");if(!b)return;oFilter=b.dataset.of;oShown=5;drawOrders()});
+$("aord").addEventListener("click",e=>{const dm=e.target.closest("[data-odm]"),tt=e.target.closest("[data-ottn]");
+ if(dm){e.preventDefault();go("https://t.me/"+dm.dataset.odm)}
+ if(tt){e.preventDefault();go("https://novaposhta.ua/tracking/?cargo_number="+tt.dataset.ottn)}
+ if(e.target.closest("[data-omore]")){oShown+=10;drawOrders()}});
+cartSync();
 </script>
 </body>
 </html>
