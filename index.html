@@ -1162,9 +1162,10 @@ function drawCk(){
  if(CK.step===2){
   const digits=info.card.replace(/\D/g,"");
   csheet.innerHTML=head+`<h2>Оплата</h2>
-   <p style="margin-top:14px">Переведите <b>${fmt(ckPay())}</b> на карту:</p>
+   ${info.holder?`<p style="margin:12px 0 0;font:800 20px/1.2 var(--head);color:var(--light)">${esc(info.holder)}</p>`:""}
+   <p style="margin-top:8px">Переведите <b>${fmt(ckPay())}</b> на карту:</p>
    <button type="button" class="ccard" id="c-copy">${esc(info.card)}</button>
-   <p class="note" id="c-copyn">${esc(info.holder||"")}</p>
+   <p class="note" id="c-copyn" style="min-height:1em"></p>
    <div class="fld"><label>Скрин оплаты <small>· необязательно</small></label><input id="c-file" type="file" accept="image/*"></div>
    <button class="buy" id="c-paid" style="margin-top:16px">Я оплатил</button>
    <button class="buy ghost" id="c-back" type="button">Назад</button>
