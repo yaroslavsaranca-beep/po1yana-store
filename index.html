@@ -393,6 +393,18 @@ html[data-t="10"] .nav{border-radius:999px}
 .nav button{border-radius:999px;padding:9px 2px 8px}
 .nav .ind{border-radius:999px;top:6px;bottom:6px}
 
+/* ===== оформление заказа: Новая Почта и оплата на карту ===== */
+#csheet{max-height:92vh;overflow-y:auto}
+#csheet h2{margin:2px 0 4px}
+.csug{display:grid;gap:4px;margin-top:6px;max-height:220px;overflow-y:auto}
+.csug button{text-align:left;padding:10px 12px;border-radius:10px;background:#ffffff14;border:1px solid #ffffff2e;color:var(--light);font:500 14px/1.3 var(--body);cursor:pointer}
+.csug .none{padding:8px 2px;font-size:13px;color:#f6f5f170}
+.cpay{display:grid;gap:8px}
+.cpay .chip{border-radius:12px;text-align:left;padding:12px 14px;white-space:normal;line-height:1.35}
+.cpay .chip small{display:block;margin-top:2px;opacity:.7;font-size:12px}
+.ccard{display:block;width:100%;margin:10px 0 4px;padding:14px;border-radius:12px;border:1.5px solid #ffffff66;background:#0f0f11;color:var(--light);font:800 20px/1.2 var(--head);letter-spacing:.03em;text-align:center;cursor:pointer}
+.cdone{text-align:center;padding:10px 0 6px}.cdone .ok{font-size:42px}
+#csheet .buy.ghost{margin-top:8px}
 /* ===== выбор размера в заявке ===== */
 .osel{display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px 12px;border-radius:10px;cursor:pointer;
  font:500 15px var(--body);color:var(--light);background:#ffffff1c;border:1px solid #ffffff47;text-align:left}
@@ -559,6 +571,7 @@ body{max-width:620px;margin:0 auto}
 <dialog id="sheet"></dialog>
 <dialog id="fsheet"></dialog>
 <dialog id="asheet"></dialog>
+<dialog id="csheet" aria-label="Оформление заказа"></dialog>
 <dialog id="viewer" aria-label="Просмотр фото"></dialog>
 
 <script>
@@ -714,8 +727,9 @@ function open(id){const i=ITEMS.find(x=>x.id===id);if(!i)return;const sold=i.sta
   <div class="brand">${esc(title(i).type)}</div><h2>${esc(title(i).name)}</h2>
   <dl><dt>Размер</dt><dd>${esc(i.size||"—")}</dd><dt>Состояние</dt><dd>${esc(i.cond||"—")}</dd>${LABEL[i.status]?`<dt>Статус</dt><dd>${LABEL[i.status]}</dd>`:""}<dt>Категория</dt><dd>${esc(i.cat)}</dd><dt>Цена</dt><dd>${priceHtml(i,true)}</dd></dl>
   ${sold?`<a class="buy" aria-disabled="true">Продано</a><div class="btn2 one"><a class="buy ghost" data-go="share">Поделиться</a></div>`
-   :`<a class="buy" data-go="item">${toOrder?"Заказать":"Написать продавцу"}</a>
-  <div class="btn2"><a class="buy ghost" data-go="hold">Забронировать</a><a class="buy ghost" data-go="share">Поделиться</a></div>
+   :`<a class="buy" data-buy="${i.id}">${toOrder?"Заказать":"Купить"}</a>
+  <div class="btn2"><a class="buy ghost" data-go="item">Написать продавцу</a><a class="buy ghost" data-go="hold">Забронировать</a></div>
+  <div class="btn2 one"><a class="buy ghost" data-go="share">Поделиться</a></div>
   <details class="how"><summary>Как работает бронь?</summary><p>Вы вносите предоплату ${fmt(RESERVE)}, и товар закрепляется за вами. Срок внесения остатка согласовываем индивидуально, отправка после полной оплаты.</p></details>`}
   ${similarHtml(i)}`;
  sheet.querySelector(".close").onclick=()=>sheet.close();
@@ -1111,6 +1125,103 @@ if(tg&&tg.initData)api({action:"sync_items"}).catch(()=>{});
 load().then(()=>{const sp=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||"";
  const m=sp.match(/^item_(\d+)$/)||location.hash.match(/item=(\d+)/);if(m)open(+m[1]);
  if(location.hash==="#requests"&&isAdmin)tab("admin");if(location.hash==="#order")tab("order")});
+
+// ===== покупка в приложении: данные получателя, оплата на карту, ТТН Новой Почты =====
+// Данные получателя запоминаются на этом телефоне, в следующий раз форма заполнена сама.
+const csheet=$("csheet");
+let CK=null;
+const ckLoad=()=>{try{return JSON.parse(localStorage.getItem("ck")||"{}")||{}}catch(e){return {}}};
+const ckSave=()=>{try{localStorage.setItem("ck",JSON.stringify({n:CK.n,p:CK.p,city:CK.city,wh:CK.wh}))}catch(e){}};
+document.body.addEventListener("click",e=>{const b=e.target.closest("[data-buy]");if(b){e.preventDefault();buyItem(+b.dataset.buy)}});
+
+async function buyItem(id){
+ const i=ITEMS.find(x=>x.id===id);if(!i)return;
+ // Без настроенной оплаты (или вне Telegram) работает как раньше: чат с продавцом
+ if(!tg||!tg.initData){go(LINKS.item);return}
+ let info;try{info=await api({action:"checkout_info",item_id:id})}catch(e){go(LINKS.item);return}
+ if(!info.enabled){go(LINKS.item);return}
+ if(info.error){alertMsg(info.error);return}
+ const s=ckLoad();
+ CK={i,info,mode:"full",n:s.n||"",p:s.p||"",city:s.city||null,wh:s.city&&s.wh?s.wh:null,step:1,id:0};
+ sheet.close();drawCk();if(!csheet.open)csheet.showModal();csheet.scrollTop=0}
+
+const ckCod=()=>CK.mode==="prepay"?CK.info.price-CK.info.prepay:0;
+const ckPay=()=>CK.mode==="prepay"?CK.info.prepay:CK.info.price;
+function ckClose(){csheet.close()}
+
+function drawCk(){
+ const {i,info}=CK,t=title(i),head=`<button class="close" aria-label="Закрыть">×</button>`;
+ if(CK.step===3){
+  csheet.innerHTML=head+`<div class="cdone"><div class="ok">✅</div><h2>Заказ №${CK.id} принят</h2><p class="note">Продавец проверит оплату и подтвердит. Номер ТТН Новой Почты придёт вам в чат с ботом.</p></div><button class="buy" id="c-fin">Готово</button>`;
+  csheet.querySelector(".close").onclick=ckClose;$("c-fin").onclick=ckClose;return}
+ if(CK.step===2){
+  const digits=info.card.replace(/\D/g,"");
+  csheet.innerHTML=head+`<h2>Оплата</h2>
+   <p class="note">${esc(t.type)} ${esc(t.name)} · ${fmt(info.price)}</p>
+   <p style="margin-top:14px">Переведите <b>${fmt(ckPay())}</b> на карту:</p>
+   <button type="button" class="ccard" id="c-copy">${esc(info.card)}</button>
+   <p class="note" id="c-copyn">${info.holder?esc(info.holder)+" · ":""}нажмите на номер, чтобы скопировать</p>
+   <p class="note">${CK.mode==="prepay"?`Остаток ${fmt(ckCod())} оплатите при получении (наложенный платёж). `:""}Доставка Новой Почты оплачивается при получении по их тарифу.</p>
+   <div class="fld"><label>Скрин оплаты <small>· необязательно, поможет быстрее подтвердить</small></label><input id="c-file" type="file" accept="image/*"></div>
+   <button class="buy" id="c-paid" style="margin-top:16px">Я оплатил</button>
+   <button class="buy ghost" id="c-back" type="button">Назад</button>
+   <p class="note" id="c-note2" hidden></p>`;
+  csheet.querySelector(".close").onclick=ckClose;
+  $("c-copy").onclick=async()=>{try{await navigator.clipboard.writeText(digits);$("c-copyn").textContent="Номер карты скопирован"}catch(e){}};
+  $("c-back").onclick=()=>{CK.step=1;drawCk()};
+  $("c-paid").onclick=ckSubmit;return}
+ // шаг 1: получатель, доставка, способ оплаты
+ const prepayOk=info.can_prepay;
+ csheet.innerHTML=head+`<h2>Оформление заказа</h2>
+  <p class="note">${esc(t.type)} ${esc(t.name)} · ${esc(i.size||"")} · ${fmt(info.price)}</p>
+  <div class="fld"><label for="c-n">Получатель <small>· фамилия, имя, отчество</small></label><input id="c-n" maxlength="80" autocomplete="name" placeholder="Шевченко Тарас Григорович" value="${esc(CK.n)}"></div>
+  <div class="fld"><label for="c-p">Телефон получателя</label><input id="c-p" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="0XX XXX XX XX" value="${esc(CK.p)}"></div>
+  <div class="fld"><label for="c-c">Город</label><input id="c-c" maxlength="60" autocomplete="off" placeholder="Начните вводить название" value="${esc(CK.city?CK.city.name:"")}"><div class="csug" id="c-cs" hidden></div></div>
+  <div class="fld"><label for="c-w">Отделение или почтомат Новой Почты</label><input id="c-w" maxlength="60" autocomplete="off" placeholder="Номер или улица" value="${esc(CK.wh?CK.wh.name:"")}" ${CK.city?"":"disabled"}><div class="csug" id="c-ws" hidden></div></div>
+  <div class="fld"><label>Оплата</label><div class="cpay" id="c-pm"></div></div>
+  <p class="note" id="c-note" hidden></p>
+  <button class="buy" id="c-go" style="margin-top:16px">Перейти к оплате</button>`;
+ csheet.querySelector(".close").onclick=ckClose;
+ const drawPm=()=>{$("c-pm").innerHTML=`<button type="button" class="chip" data-m="full" aria-pressed="${CK.mode==="full"}">Полная оплата · ${fmt(info.price)}<small>Всё сразу на карту</small></button>`
+  +(prepayOk?`<button type="button" class="chip" data-m="prepay" aria-pressed="${CK.mode==="prepay"}">Предоплата ${fmt(info.prepay)}<small>Остаток ${fmt(info.price-info.prepay)} наложенным платежом при получении</small></button>`:"")};
+ drawPm();
+ $("c-pm").onclick=e=>{const b=e.target.closest("[data-m]");if(!b)return;CK.mode=b.dataset.m;drawPm()};
+ const note=t=>{const n=$("c-note");n.hidden=!t;n.textContent=t||"";n.style.color="#ff8a9b"};
+ // подсказки городов и отделений (поиск идёт через сервер, ключ Новой Почты в приложении не виден)
+ let seq=0,tm=null;
+ const sug=(box,list,pick,emptyText)=>{box.hidden=false;
+  box.innerHTML=list.length?list.map((x,k)=>`<button type="button" data-k="${k}">${esc(x.name)}</button>`).join(""):`<div class="none">${emptyText}</div>`;
+  box.onclick=e=>{const b=e.target.closest("[data-k]");if(b){pick(list[+b.dataset.k]);box.hidden=true}}};
+ const search=(action,params,box,pick,emptyText)=>{clearTimeout(tm);const my=++seq;
+  tm=setTimeout(async()=>{try{const d=await api({action,...params});if(my!==seq)return;sug(box,d.list||[],pick,emptyText)}
+   catch(e){if(my===seq)sug(box,[],pick,"Не удалось загрузить, попробуйте ещё раз")}},280)};
+ const pickCity=c=>{CK.city=c;CK.wh=null;$("c-c").value=c.name;const w=$("c-w");w.disabled=false;w.value="";w.focus();loadWh("")};
+ const loadWh=q=>search("np_warehouses",{city_ref:CK.city.ref,q},$("c-ws"),w=>{CK.wh=w;$("c-w").value=w.name},"Ничего не найдено");
+ $("c-c").oninput=e=>{CK.city=null;CK.wh=null;$("c-w").value="";$("c-w").disabled=true;$("c-ws").hidden=true;
+  const q=e.target.value.trim();if(q.length<2){$("c-cs").hidden=true;return}
+  search("np_cities",{q},$("c-cs"),pickCity,"Город не найден")};
+ $("c-w").onfocus=()=>{if(CK.city&&!CK.wh)loadWh($("c-w").value.trim())};
+ $("c-w").oninput=e=>{CK.wh=null;if(CK.city)loadWh(e.target.value.trim())};
+ $("c-go").onclick=()=>{
+  CK.n=$("c-n").value.trim().replace(/\s+/g," ");CK.p=$("c-p").value.trim();
+  if(CK.n.split(" ").filter(x=>x.length>=2).length<2){note("Укажите фамилию и имя получателя");$("c-n").focus();return}
+  if(!/^(38)?0\d{9}$/.test(CK.p.replace(/\D/g,""))){note("Телефон в формате 0XX XXX XX XX");$("c-p").focus();return}
+  if(!CK.city){note("Выберите город из списка");$("c-c").focus();return}
+  if(!CK.wh){note("Выберите отделение или почтомат из списка");$("c-w").focus();return}
+  note("");ckSave();CK.step=2;drawCk();csheet.scrollTop=0}}
+
+async function ckSubmit(){
+ const b=$("c-paid"),n=$("c-note2");if(b.disabled)return;
+ b.disabled=true;b.textContent="Отправляю…";n.hidden=true;
+ try{const fd=new FormData();
+  fd.append("action","checkout");fd.append("item_id",CK.i.id);fd.append("pay_mode",CK.mode);
+  fd.append("full_name",CK.n);fd.append("phone",CK.p);
+  fd.append("city_ref",CK.city.ref);fd.append("city_name",CK.city.name);fd.append("wh_ref",CK.wh.ref);fd.append("wh_name",CK.wh.name);
+  const f=$("c-file").files[0];if(f&&/^image\//.test(f.type))fd.append("receipt",await shrink(f),"receipt.jpg");
+  const d=await api(fd,true);
+  try{tg.HapticFeedback.notificationOccurred("success")}catch(x){}
+  CK.id=d.id;CK.step=3;drawCk()}
+ catch(x){n.hidden=false;n.textContent=x.message||"Не удалось отправить, попробуйте ещё раз";n.style.color="#ff8a9b";b.disabled=false;b.textContent="Я оплатил"}}
 </script>
 </body>
 </html>
