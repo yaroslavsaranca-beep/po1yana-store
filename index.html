@@ -763,7 +763,7 @@ function open(id){const i=ITEMS.find(x=>x.id===id);if(!i)return;const sold=i.sta
   <div class="brand">${esc(title(i).type)}</div><h2>${esc(title(i).name)}</h2>
   <dl><dt>Размер</dt><dd>${esc(i.size||"—")}</dd><dt>Состояние</dt><dd>${esc(i.cond||"—")}</dd>${LABEL[i.status]?`<dt>Статус</dt><dd>${LABEL[i.status]}</dd>`:""}<dt>Категория</dt><dd>${esc(i.cat)}</dd><dt>Цена</dt><dd>${priceHtml(i,true)}</dd></dl>
   ${sold?`<a class="buy" aria-disabled="true">Продано</a><div class="btn2 one"><a class="buy ghost" data-go="share">Поделиться</a></div>`
-   :`<a class="buy" data-buy="${i.id}">${toOrder?"Заказать":"Купить"}</a>${toOrder?"":`<a class="buy ghost" data-cart="${i.id}">${CART.includes(i.id)?"В корзине ✓":"Добавить в корзину"}</a><span class="disc">От ${DISC.min} вещей скидка ${DISC.pct}% · берёте больше? напишите продавцу</span>`}
+   :`<a class="buy" data-buy="${i.id}">${toOrder?"Заказать":"Купить"}</a>${toOrder?"":`<a class="buy ghost" data-cart="${i.id}">${CART.includes(i.id)?"В корзине ✓":"Добавить в корзину"}</a>${discOn()?`<span class="disc">От ${DISC.min} вещей скидка ${DISC.pct}% · берёте больше? напишите продавцу</span>`:""}`}
   <div class="btn2"><a class="buy ghost" data-go="item">Написать продавцу</a><a class="buy ghost" data-go="hold">Забронировать</a></div>
   <div class="btn2 one"><a class="buy ghost" data-go="share">Поделиться</a></div>
   <details class="how"><summary>Как работает бронь?</summary><p>Вы вносите предоплату ${fmt(RESERVE)}, и товар закрепляется за вами. Срок внесения остатка согласовываем индивидуально, отправка после полной оплаты.</p></details>`}
@@ -1215,7 +1215,7 @@ function drawCk(){
  // шаг 1: получатель, доставка, способ оплаты
  const prepayOk=info.can_prepay;
  csheet.innerHTML=head+`<h2>Оформление заказа</h2>
-  ${(info.items||[]).length>1?`<p class="note">${info.items.map(x=>esc(x.title)).join("<br>")}</p><p class="note">Скидка ${info.discount_pct}%: −${fmt(info.discount)} · <b>итого ${fmt(info.price)}</b></p>`:`<p class="note">${esc(t?t.type:"")} ${esc(t?t.name:(info.items&&info.items[0]?info.items[0].title:""))} · ${esc(i?i.size||"":"")} · ${fmt(info.price)}</p>`}
+  ${(info.items||[]).length>1?`<p class="note">${info.items.map(x=>esc(x.title)).join("<br>")}</p><p class="note">${info.discount?`Скидка ${info.discount_pct}%: −${fmt(info.discount)} · `:""}<b>итого ${fmt(info.price)}</b></p>`:`<p class="note">${esc(t?t.type:"")} ${esc(t?t.name:(info.items&&info.items[0]?info.items[0].title:""))} · ${esc(i?i.size||"":"")} · ${fmt(info.price)}</p>`}
   <div class="fld"><label for="c-n">Получатель <small>· фамилия, имя, отчество</small></label><input id="c-n" maxlength="80" autocomplete="name" placeholder="Шевченко Тарас Григорович" value="${esc(CK.n)}"></div>
   <div class="fld"><label for="c-p">Телефон получателя</label><input id="c-p" type="tel" inputmode="tel" maxlength="17" autocomplete="tel" placeholder="+380 XX XXX XX XX" value="${esc(fmtPhone(CK.p))}"></div>
   <div class="fld"><label for="c-c">Город</label><input id="c-c" maxlength="60" autocomplete="off" placeholder="Начните вводить название" value="${esc(CK.city?CK.city.name:"")}"><div class="csug" id="c-cs" hidden></div></div>
@@ -1274,12 +1274,13 @@ let CART=(()=>{try{return (JSON.parse(localStorage.getItem("cart")||"[]")||[]).f
 const cartSave=()=>{try{localStorage.setItem("cart",JSON.stringify(CART))}catch(e){}};
 const cartOk=i=>i&&i.status!=="sold"&&i.status!=="order";
 const cartList=()=>CART.map(id=>ITEMS.find(x=>x.id===id)).filter(cartOk);
-const cartCalc=l=>{const sub=l.reduce((s,i)=>s+(i.price||0),0),disc=l.length>=DISC.min?Math.round(sub*DISC.pct/100/10)*10:0;return {sub,disc,total:sub-disc}};
+const discOn=()=>!saleOn(); // на время новогодней распродажи скидки за 2 вещи нет
+const cartCalc=l=>{const sub=l.reduce((s,i)=>s+(i.price||0),0),disc=discOn()&&l.length>=DISC.min?Math.round(sub*DISC.pct/100/10)*10:0;return {sub,disc,total:sub-disc}};
 const cartWord=n=>n===1?"вещь":n<5?"вещи":"вещей";
 function cartSync(){
  if(loaded){const ok=cartList().map(i=>i.id);if(ok.length!==CART.length){CART=ok;cartSave()}}
  const b=$("cartfab"),n=CART.length;b.hidden=!n;
- b.textContent=n?`🛒 Корзина · ${n} ${cartWord(n)}`+(n>=DISC.min?` · −${DISC.pct}%`:""):""}
+ b.textContent=n?`🛒 Корзина · ${n} ${cartWord(n)}`+(discOn()&&n>=DISC.min?` · −${DISC.pct}%`:""):""}
 document.body.addEventListener("click",e=>{const b=e.target.closest("[data-cart]");if(!b)return;e.preventDefault();
  const id=+b.dataset.cart;
  if(CART.includes(id))CART=CART.filter(x=>x!==id);
@@ -1291,13 +1292,13 @@ function drawCart(){
  const l=cartList(),c=cartCalc(l);CK=null;
  csheet.innerHTML=`<button class="close" aria-label="Закрыть">×</button><h2>Корзина</h2>`+(l.length?
   `<div style="margin-top:10px">${l.map(i=>`<div class="cline"><span data-copen="${i.id}"><b>${esc(title(i).type)} ${esc(title(i).name)}</b><small>${esc(i.size||"")} · ${fmt(i.price)}</small></span><button type="button" data-crm="${i.id}">Убрать</button></div>`).join("")}</div>
-  ${l.length<DISC.min?`<p class="note">Добавьте ещё ${DISC.min-l.length===1?"одну вещь":DISC.min-l.length+" вещи"}, и на весь заказ будет скидка ${DISC.pct}%</p>`:""}
+  ${discOn()&&l.length<DISC.min?`<p class="note">Добавьте ещё ${DISC.min-l.length===1?"одну вещь":DISC.min-l.length+" вещи"}, и на весь заказ будет скидка ${DISC.pct}%</p>`:""}
   <div class="csum"><span>Сумма</span><span>${fmt(c.sub)}</span>${c.disc?`<span>Скидка ${DISC.pct}%</span><span>−${fmt(c.disc)}</span>`:""}<span class="tot">Итого</span><span class="tot">${fmt(c.total)}</span></div>
   <p class="note">Все вещи придут одной посылкой Новой Почты.</p>
-  ${l.length>=3?`<p class="note">Берёте ${l.length} ${cartWord(l.length)}? Напишите продавцу, договоримся о скидке больше ${DISC.pct}%.</p><button class="buy ghost" id="c-cdeal" type="button">Написать продавцу о скидке</button>`:""}
+  ${l.length>=3?`<p class="note">Берёте ${l.length} ${cartWord(l.length)}? Напишите продавцу, договоримся о скидке${discOn()?` больше ${DISC.pct}%`:""}.</p><button class="buy ghost" id="c-cdeal" type="button">Написать продавцу о скидке</button>`:""}
   <button class="buy" id="c-cgo" style="margin-top:14px">Оформить заказ</button>
   <button class="buy ghost" id="c-cclr" type="button">Очистить корзину</button>`
-  :`<p class="note">Корзина пуста. Откройте вещь и нажмите «Добавить в корзину». От ${DISC.min} вещей в заказе скидка ${DISC.pct}%.</p>`);
+  :`<p class="note">Корзина пуста. Откройте вещь и нажмите «Добавить в корзину».${discOn()?` От ${DISC.min} вещей в заказе скидка ${DISC.pct}%.`:""}</p>`);
  csheet.querySelector(".close").onclick=ckClose;
  if(!l.length)return;
  $("c-cclr").onclick=()=>{CART=[];cartSave();cartSync();ckClose()};
