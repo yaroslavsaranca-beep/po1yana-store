@@ -485,6 +485,18 @@ body{max-width:620px;margin:0 auto}
 .xban[aria-pressed=true]{outline:2px solid #fff}
 .st.xmas{background:#c8102e;color:#fff}
 #snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:30}
+body.xmas{padding-top:calc(env(safe-area-inset-top) + 20px)}
+.garland{position:fixed;left:0;right:0;top:env(safe-area-inset-top);height:26px;z-index:31;pointer-events:none;display:flex;justify-content:space-around;overflow:hidden}
+.garland::before{content:"";position:absolute;left:-5%;right:-5%;top:-14px;height:22px;border-bottom:1.5px solid #ffffff4d;border-radius:0 0 50% 50%}
+.garland i{position:relative;flex:none;width:8px;height:12px;margin-top:7px;border-radius:50% 50% 45% 45%;background:var(--c);box-shadow:0 0 8px 2px var(--c);animation:gblink 1.4s ease-in-out infinite alternate}
+.garland i::before{content:"";position:absolute;top:-3px;left:2px;width:4px;height:3px;border-radius:1px;background:#8a8a92}
+.garland i:nth-child(4n+1){--c:#ff3b4e}.garland i:nth-child(4n+2){--c:#ffd23b;animation-delay:.35s}.garland i:nth-child(4n+3){--c:#3bff8a;animation-delay:.7s}.garland i:nth-child(4n){--c:#4db4ff;animation-delay:1.05s}
+.garland i:nth-child(odd){margin-top:10px}
+@keyframes gblink{from{opacity:1}to{opacity:.3;box-shadow:0 0 2px 0 var(--c)}}
+body.xmas h2.t::after{content:" 🎄";font-size:.75em}
+body.xmas .nav{box-shadow:inset 0 1px 0 #ffffff40,0 10px 30px #0008,0 0 18px #c8102e55}
+body.xmas .nav::before{content:"";position:absolute;left:18px;right:18px;top:-4px;height:7px;pointer-events:none;background:radial-gradient(circle,#ff3b4e 0 2.5px,transparent 3.2px) 0 0/32px 7px,radial-gradient(circle,#ffd23b 0 2.5px,transparent 3.2px) 8px 0/32px 7px,radial-gradient(circle,#3bff8a 0 2.5px,transparent 3.2px) 16px 0/32px 7px,radial-gradient(circle,#4db4ff 0 2.5px,transparent 3.2px) 24px 0/32px 7px;animation:gblink 1.4s ease-in-out infinite alternate}
+@media (prefers-reduced-motion:reduce){.garland i,body.xmas .nav::before{animation:none}}
 </style>
 </head>
 <body>
@@ -1072,7 +1084,7 @@ function editItem(it){
  <div class="fld"><label for="f-cond">Состояние</label><input id="f-cond" value="${esc(v.cond)}" placeholder="9.5/10"></div></div>
  <div class="two"><div class="fld"><label for="f-price">Цена, ₴</label><input id="f-price" type="number" inputmode="numeric" min="0" value="${esc(v.price)}" placeholder="4500"></div>
  <div class="fld"><label for="f-status">Статус</label><select id="f-status">${Object.entries(STATUS_RU).map(([k,t])=>`<option value="${k}" ${k===v.status?"selected":""}>${t}</option>`).join("")}</select></div></div>
- <div class="fld"><label for="f-sale">Новогодняя скидка, % <small>· до 7 января, 0 = без скидки</small></label><input id="f-sale" type="number" inputmode="numeric" min="0" max="90" value="${esc(v.sale_pct||0)}" placeholder="0"></div>
+ <div class="fld"><label for="f-sale">Цена на новогодней распродаже, ₴ <small>· до 7 января, пусто = без скидки</small></label><input id="f-sale" type="number" inputmode="numeric" min="0" value="${esc(v.sale_price||"")}" placeholder="например 4000"></div>
  <p class="err" id="aerr" hidden></p>
  <button class="buy" id="asave" style="margin-top:18px">${it?"Сохранить изменения":"Добавить в каталог"}</button>`;
  drawPh();as.showModal()}
@@ -1094,8 +1106,9 @@ async function shrink(file){try{const img=await createImageBitmap(file);const k=
  return await new Promise(r=>c.toBlob(r,"image/jpeg",.85))}catch(x){return file}}
 async function save(){
  const err=$("aerr"),btn=$("asave"),val=id=>$(id).value.trim();
- const item={id:draft.id,brand:val("f-brand"),model:val("f-model"),cat:val("f-cat"),size:val("f-size"),cond:val("f-cond"),price:+val("f-price")||0,status:val("f-status"),sale_pct:Math.max(0,Math.min(90,Math.round(+val("f-sale")||0))),photos:draft.keep};
+ const item={id:draft.id,brand:val("f-brand"),model:val("f-model"),cat:val("f-cat"),size:val("f-size"),cond:val("f-cond"),price:+val("f-price")||0,status:val("f-status"),sale_pct:0,sale_price:Math.round(+val("f-sale")||0)||null,photos:draft.keep};
  if(!item.brand||!item.price){err.hidden=false;err.textContent="Укажите бренд и цену";return}
+ if(item.sale_price&&item.sale_price>=item.price){err.hidden=false;err.textContent="Цена на распродаже должна быть меньше обычной цены";return}
  err.hidden=true;btn.disabled=true;btn.textContent="Сохраняем…";
  const fd=new FormData();fd.append("item",JSON.stringify(item));draft.files.forEach((f,k)=>fd.append("files",f.blob,`p${k}.jpg`));
  try{const {item:saved}=await api(fd,true);saleApply(saved);ITEMS=[saved,...ITEMS.filter(x=>x.id!==saved.id)];as.close();renderAdmin();render()}
@@ -1348,7 +1361,8 @@ cartSync();
 var SALE_END=Date.parse("2027-01-07T23:59:59+02:00"),saleOnly=false;
 function saleOn(){return Date.now()<=SALE_END}
 function saleApply(i){i.full_price=i.price;i.xmas=false;
- if(saleOn()&&i.sale_pct>0&&i.status!=="sold"){i.xmas=true;i.price=Math.max(1,Math.round(i.price*(100-i.sale_pct)/100/10)*10);i.old_price=Math.max(i.old_price||0,i.full_price)}
+ const sp=i.sale_price>0&&i.sale_price<i.price?i.sale_price:i.sale_pct>0?Math.max(1,Math.round(i.price*(100-i.sale_pct)/100/10)*10):0;
+ if(saleOn()&&sp&&i.status!=="sold"){i.xmas=true;i.price=sp;i.sale_pct=Math.round((1-sp/i.full_price)*100);i.old_price=i.full_price}
  return i}
 function drawSaleBanner(){const b=$("xban");if(!b)return;
  const l=ITEMS.filter(i=>i.xmas),left=SALE_END-Date.now();
@@ -1379,6 +1393,12 @@ setInterval(()=>{if(loaded)drawSaleBanner()},30000);
   for(const p of F){p.y+=p.s;p.w+=.02;p.x+=Math.sin(p.w)*.4;if(p.y>H+5){p.y=-5;p.x=Math.random()*W}
    x.moveTo(p.x,p.y);x.arc(p.x,p.y,p.r,0,6.28)}
   x.fill()})(0)})();
+
+// гирлянда сверху и праздничные вкладки до 7 января
+(function garland(){if(!saleOn())return;document.body.classList.add("xmas");
+ const g=document.createElement("div");g.className="garland";g.setAttribute("aria-hidden","true");
+ const fill=()=>{g.innerHTML="<i></i>".repeat(Math.max(10,Math.ceil(innerWidth/30)))};fill();addEventListener("resize",fill);
+ document.body.appendChild(g)})();
 </script>
 </body>
 </html>
