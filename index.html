@@ -478,6 +478,13 @@ body{max-width:620px;margin:0 auto}
 .ostat div{display:grid;gap:2px;background:#ffffff14;border:1px solid #ffffff2a;border-radius:12px;padding:10px}
 .ostat b{font:800 16px/1.2 var(--head)}.ostat small{color:#f6f5f1a6;font-size:12px}
 .rqst.s-claimed{background:#2a45ff}.rqst.s-confirmed{background:#1f9d55}.rqst.s-expired{background:#5a5a62}
+.xban{display:grid;gap:3px;width:100%;margin:12px 0 4px;padding:12px 14px;border:1px solid #ffffff55;border-radius:14px;background:linear-gradient(135deg,#b3122ecc,#1f7a3acc);color:#fff;text-align:left;font:500 13px/1.3 var(--body);cursor:pointer;box-shadow:inset 0 1px 0 #ffffff55}
+.xban[hidden]{display:none}
+.xban b{font:800 17px/1.2 var(--head)}
+.xban small{opacity:.9}
+.xban[aria-pressed=true]{outline:2px solid #fff}
+.st.xmas{background:#c8102e;color:#fff}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:30}
 </style>
 </head>
 <body>
@@ -487,6 +494,7 @@ body{max-width:620px;margin:0 auto}
     <button class="ibtn" id="ibtn" data-tab-go="more" aria-label="О магазине"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.6v.1"/></svg></button></header>
   <p class="hsub">Брендовая одежда, обувь и сумки · Кропивницкий</p>
   <p class="horig"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.6 2.6L16 9.5"/></svg>Продаём только оригинал</p>
+  <button class="xban" id="xban" type="button" aria-pressed="false" hidden></button>
   <div class="stick">
     <input class="search" id="q" type="search" placeholder="Поиск по названию вещи" aria-label="Поиск">
     <div class="row"><div class="chips" id="chips"></div><button class="fbtn" id="fbtn" aria-label="Фильтры: бренд и размер"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div>
@@ -615,7 +623,7 @@ const photoUrl=p=>SB_URL+"/storage/v1/object/public/photos/"+p;
 const isNew=i=>Date.now()-new Date(i.created_at).getTime()<7*864e5;
 async function load(){
  try{const r=await fetch(SB_URL+"/rest/v1/items?select=*&order=created_at.desc",{headers:{apikey:SB_KEY}});
-  if(!r.ok)throw 0;ITEMS=await r.json();loadErr=false}catch(e){loadErr=true}
+  if(!r.ok)throw 0;ITEMS=(await r.json()).map(saleApply);loadErr=false}catch(e){loadErr=true}
  loaded=true;updFavN();render();cartSync();if(!$("v-favs").hidden)renderFavs();if(!$("v-admin").hidden)renderAdmin()}
 // цифра на вкладке «Избранное» (удалённые из базы товары не считаем)
 function updFavN(){const n=loaded?ITEMS.filter(i=>favs.has(i.id)).length:favs.size,b=$("favn");b.hidden=!n;b.textContent=n>99?"99+":n}
@@ -692,12 +700,12 @@ function priceHtml(i,inSheet){
  return inSheet?`<b class="pdrop">${h}</b>`:`<div class="price pdrop">${h}</div>`}
 
 // одна метка на карточке: Продано / В пути / NEW
-const badge=i=>i.status==="sold"?"Продано":i.status==="transit"?"В пути":i.status==="order"?"Под заказ":isNew(i)?"NEW":"";
+const badge=i=>i.status==="sold"?"Продано":i.status==="transit"?"В пути":i.status==="order"?"Под заказ":i.xmas?`🎄 −${i.sale_pct}%`:isNew(i)?"NEW":"";
 const HEART=`<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>`;
 function card(i){const b=badge(i),on=favs.has(i.id);return `
  <article class="tag ${i.status==="sold"?"sold":""}" data-id="${i.id}" tabindex="0" role="button" aria-label="${esc(i.brand+" "+i.model)}">
   <div class="pw">${pic(i)}
-  ${b?`<span class="st ${b==="NEW"?"isnew":i.status==="transit"?"transit":i.status==="order"?"order":""}">${b}</span>`:""}
+  ${b?`<span class="st ${b==="NEW"?"isnew":i.xmas&&i.status!=="transit"&&i.status!=="order"?"xmas":i.status==="transit"?"transit":i.status==="order"?"order":""}">${b}</span>`:""}
   <button class="fav ${on?"on":""}" data-fav="${i.id}" aria-label="${on?"Убрать из избранного":"В избранное"}" aria-pressed="${on}">${HEART}</button></div>
   <div class="info"><div class="brand">${esc(title(i).type)}</div><div class="name">${esc(title(i).name)}</div>
   <div class="meta">${esc(i.size)} · ${esc(i.cond)}</div>${priceHtml(i)}</div>
@@ -710,7 +718,7 @@ async function loadPop(){if(POP||popLoading||!tg||!tg.initData)return;popLoading
 const pop=i=>(POP&&POP.get(i.id))||0;
 const order=(l,s)=>{if(s==="pop")loadPop();return l.sort((a,b)=>(a.status==="sold")-(b.status==="sold")||(s==="asc"?a.price-b.price:s==="desc"?b.price-a.price:s==="pop"?pop(b)-pop(a)||b.id-a.id:b.id-a.id))};
 const word=n=>{const m=n%10,d=n%100;return m===1&&d!==11?"товар":m>=2&&m<=4&&(d<12||d>14)?"товара":"товаров"};
-function render(){
+function render(){if(loaded)drawSaleBanner();
  if(!loaded){$("count").textContent="";$("grid").innerHTML=`<p class="loading">Загружаем каталог…</p>`;return}
  if(loadErr){$("count").textContent="";$("grid").innerHTML=`<div class="empty">Не удалось загрузить каталог. Проверьте интернет и попробуйте снова.<button class="buy ghost" onclick="load()">Обновить</button></div>`;return}
  const l=order(visible(),$("sort").value);
@@ -873,7 +881,7 @@ const CL=["XS","S","M","L","XL"],SH=Array.from({length:11},(_,k)=>36+k);
 const sizeOk=i=>{if(!size)return true;if(size.t==="c")return i.size===size.v;const n=parseFloat(i.size);return !isNaN(n)&&Math.abs(n-size.v)<=.5};
 // Проданные — только во вкладке «Продано»; в «Все» и категориях — в наличии, в пути и под заказ (с меткой)
 const inTab=i=>cat==="Продано"?i.status==="sold":i.status!=="sold";
-const catOk=i=>inTab(i)&&(cat==="Все"||cat==="Продано"||i.cat===cat);
+const catOk=i=>inTab(i)&&(cat==="Все"||cat==="Продано"||i.cat===cat)&&(!saleOnly||i.xmas);
 // Бренды собираются автоматически из товаров в базе: новый бренд из поста сразу появляется в фильтре.
 // Nike / NIKE / nike считаются одним брендом.
 let brand=null;
@@ -956,7 +964,7 @@ function renderAdmin(){
  $("acount").textContent=`В продаже: ${act} ${word(act)} · Продано: ${sold}`+(STATS?` · Просмотров: ${tv} · В избранном: ${tf}`:"");
  $("alist").innerHTML=l.map(i=>`<div class="arow" data-aid="${i.id}">
   ${i.photos[0]?`<img src="${esc(photoUrl(i.photos[0]))}" alt="" loading="lazy">`:`<div class="ph">${esc((i.brand||"?")[0])}</div>`}
-  <div><b>${esc(i.brand)} ${esc(i.model)}</b><small>${esc(i.size||"—")} · ${fmt(i.price)}${dropped(i)?` (было ${fmt(i.old_price)})`:""} · ${esc(i.cat)}</small>
+  <div><b>${esc(i.brand)} ${esc(i.model)}</b><small>${esc(i.size||"—")} · ${fmt(i.price)}${i.xmas?` 🎄 −${i.sale_pct}% (без скидки ${fmt(i.full_price)})`:dropped(i)?` (было ${fmt(i.old_price)})`:""} · ${esc(i.cat)}</small>
   <small class="astat">Просмотры: ${st(i).views} · В избранном: ${st(i).favs}</small></div>
   <div class="abtns"><select data-st aria-label="Статус">${Object.entries(STATUS_RU).map(([k,v])=>`<option value="${k}" ${k===i.status?"selected":""}>${v}</option>`).join("")}</select>
   <button data-edit>Изменить</button><button class="del" data-del>Удалить</button></div></div>`).join("")||`<p class="empty">В базе пока нет товаров. Перешлите пост из канала боту или добавьте товар вручную.</p>`}
@@ -1054,7 +1062,7 @@ function alertMsg(t){tg&&tg.showAlert?tg.showAlert(t):alert(t)}
 const as=$("asheet");let draft=null;
 function editItem(it){
  draft={id:it?it.id:null,keep:it?[...it.photos]:[],files:[]};
- const v=it||{brand:"",model:"",cat:CATS[0],size:"",cond:"",price:"",status:"stock"};
+ const v=it?{...it,price:it.full_price??it.price}:{brand:"",model:"",cat:CATS[0],size:"",cond:"",price:"",status:"stock",sale_pct:0};
  as.innerHTML=`<button class="close" aria-label="Закрыть">×</button><h2>${it?"Изменить товар":"Новый товар"}</h2>
  <div class="fld"><label>Фото</label><div class="photos" id="aph"></div><input type="file" id="afile" accept="image/*" multiple hidden></div>
  <div class="two"><div class="fld"><label for="f-brand">Бренд</label><input id="f-brand" value="${esc(v.brand)}" placeholder="Stone Island"></div>
@@ -1064,6 +1072,7 @@ function editItem(it){
  <div class="fld"><label for="f-cond">Состояние</label><input id="f-cond" value="${esc(v.cond)}" placeholder="9.5/10"></div></div>
  <div class="two"><div class="fld"><label for="f-price">Цена, ₴</label><input id="f-price" type="number" inputmode="numeric" min="0" value="${esc(v.price)}" placeholder="4500"></div>
  <div class="fld"><label for="f-status">Статус</label><select id="f-status">${Object.entries(STATUS_RU).map(([k,t])=>`<option value="${k}" ${k===v.status?"selected":""}>${t}</option>`).join("")}</select></div></div>
+ <div class="fld"><label for="f-sale">Новогодняя скидка, % <small>· до 7 января, 0 = без скидки</small></label><input id="f-sale" type="number" inputmode="numeric" min="0" max="90" value="${esc(v.sale_pct||0)}" placeholder="0"></div>
  <p class="err" id="aerr" hidden></p>
  <button class="buy" id="asave" style="margin-top:18px">${it?"Сохранить изменения":"Добавить в каталог"}</button>`;
  drawPh();as.showModal()}
@@ -1085,11 +1094,11 @@ async function shrink(file){try{const img=await createImageBitmap(file);const k=
  return await new Promise(r=>c.toBlob(r,"image/jpeg",.85))}catch(x){return file}}
 async function save(){
  const err=$("aerr"),btn=$("asave"),val=id=>$(id).value.trim();
- const item={id:draft.id,brand:val("f-brand"),model:val("f-model"),cat:val("f-cat"),size:val("f-size"),cond:val("f-cond"),price:+val("f-price")||0,status:val("f-status"),photos:draft.keep};
+ const item={id:draft.id,brand:val("f-brand"),model:val("f-model"),cat:val("f-cat"),size:val("f-size"),cond:val("f-cond"),price:+val("f-price")||0,status:val("f-status"),sale_pct:Math.max(0,Math.min(90,Math.round(+val("f-sale")||0))),photos:draft.keep};
  if(!item.brand||!item.price){err.hidden=false;err.textContent="Укажите бренд и цену";return}
  err.hidden=true;btn.disabled=true;btn.textContent="Сохраняем…";
  const fd=new FormData();fd.append("item",JSON.stringify(item));draft.files.forEach((f,k)=>fd.append("files",f.blob,`p${k}.jpg`));
- try{const {item:saved}=await api(fd,true);ITEMS=[saved,...ITEMS.filter(x=>x.id!==saved.id)];as.close();renderAdmin();render()}
+ try{const {item:saved}=await api(fd,true);saleApply(saved);ITEMS=[saved,...ITEMS.filter(x=>x.id!==saved.id)];as.close();renderAdmin();render()}
  catch(x){err.hidden=false;err.textContent=x.message||"Не удалось сохранить";btn.disabled=false;btn.textContent="Повторить"}}
 
 // ---------- отзывы ----------
@@ -1334,6 +1343,42 @@ $("aord").addEventListener("click",e=>{const dm=e.target.closest("[data-odm]"),t
  if(tt){e.preventDefault();go("https://novaposhta.ua/tracking/?cargo_number="+tt.dataset.ottn)}
  if(e.target.closest("[data-omore]")){oShown+=10;drawOrders()}});
 cartSync();
+
+// ===== Новогодняя распродажа: скидка по вещам (sale_pct) до конца 7 января, потом цены сами возвращаются =====
+var SALE_END=Date.parse("2027-01-07T23:59:59+02:00"),saleOnly=false;
+function saleOn(){return Date.now()<=SALE_END}
+function saleApply(i){i.full_price=i.price;i.xmas=false;
+ if(saleOn()&&i.sale_pct>0&&i.status!=="sold"){i.xmas=true;i.price=Math.max(1,Math.round(i.price*(100-i.sale_pct)/100/10)*10);i.old_price=Math.max(i.old_price||0,i.full_price)}
+ return i}
+function drawSaleBanner(){const b=$("xban");if(!b)return;
+ const l=ITEMS.filter(i=>i.xmas),left=SALE_END-Date.now();
+ if(!saleOn()||!l.length){b.hidden=true;if(saleOnly){saleOnly=false;render()}return}
+ const ps=l.map(i=>i.sale_pct),mn=Math.min(...ps),mx=Math.max(...ps);
+ const d=Math.floor(left/864e5),h=Math.floor(left%864e5/36e5),m=Math.floor(left%36e5/6e4);
+ const pl=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?b:c;
+ b.hidden=false;b.setAttribute("aria-pressed",saleOnly);
+ b.innerHTML=`<b>🎄 Новогодние скидки ${mn===mx?`−${mx}%`:`от −${mn}% до −${mx}%`}</b>
+  <small>До 7 января · осталось ${d?`${d} ${pl(d,"день","дня","дней")} `:""}${h} ч ${String(m).padStart(2,"0")} мин</small>
+  <small>${saleOnly?"Показаны только вещи со скидкой · нажмите, чтобы показать все":`Вещей со скидкой: ${l.length} · нажмите, чтобы показать`}</small>`}
+$("xban").onclick=()=>{saleOnly=!saleOnly;render();drawSaleBanner();window.scrollTo({top:0,behavior:"smooth"})};
+setInterval(()=>{if(loaded)drawSaleBanner()},30000);
+(function waitItems(){if(loaded)drawSaleBanner();else setTimeout(waitItems,300)})();
+
+// снег до 7 января (без анимации, если в системе отключены эффекты движения)
+(function snow(){
+ if(!saleOn()||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const c=document.createElement("canvas");c.id="snow";c.setAttribute("aria-hidden","true");document.body.appendChild(c);
+ const x=c.getContext("2d");let W,H,F=[];
+ const size=()=>{const r=devicePixelRatio||1;W=innerWidth;H=innerHeight;c.width=W*r;c.height=H*r;x.setTransform(r,0,0,r,0,0)};
+ size();addEventListener("resize",size);
+ for(let k=0;k<45;k++)F.push({x:Math.random()*W,y:Math.random()*H,r:1+Math.random()*2.2,s:.3+Math.random()*.8,w:Math.random()*6.28});
+ let last=0;
+ (function tick(t){requestAnimationFrame(tick);if(document.hidden||t-last<33)return;last=t;
+  if(!saleOn()){c.remove();return}
+  x.clearRect(0,0,W,H);x.fillStyle="rgba(255,255,255,.75)";x.beginPath();
+  for(const p of F){p.y+=p.s;p.w+=.02;p.x+=Math.sin(p.w)*.4;if(p.y>H+5){p.y=-5;p.x=Math.random()*W}
+   x.moveTo(p.x,p.y);x.arc(p.x,p.y,p.r,0,6.28)}
+  x.fill()})(0)})();
 </script>
 </body>
 </html>
